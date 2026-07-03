@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SMART Caisse</string>
+    <string name="title_activity_main">SMART Caisse</string>
+    <string name="package_name">com.smartcaisse.app</string>
+    <string name="custom_url_scheme">com.smartcaisse.app</string>
+</resources>

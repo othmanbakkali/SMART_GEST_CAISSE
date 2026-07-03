@@ -1,0 +1,1216 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#155e75">
+  <title>SMART Caisse Android</title>
+  <link rel="manifest" href="manifest.webmanifest?v=auth3">
+  <link rel="stylesheet" href="styles.css?v=auth3">
+</head>
+<body>
+
+  <!-- Trial / Activation Banner -->
+  <div id="trialBanner" style="display:none; position:fixed; top:0; left:0; right:0; z-index:9999; background: linear-gradient(90deg,#b45309,#d97706); color:#fff; font-size:13px; font-weight:700; padding:7px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px;">
+    <span id="trialBannerText">Version d'évaluation : 0 / 20 tickets utilisés</span>
+    <button id="trialActivateBtn" type="button" style="background:rgba(255,255,255,0.2); border:1px solid rgba(255,255,255,0.5); color:#fff; font-size:12px; min-height:28px; height:28px; padding:0 12px; border-radius:4px;">Activer la licence</button>
+  </div>
+
+  <!-- Activation Lock Screen (shown after 20 tickets) -->
+  <div id="activationLockScreen" style="display:none; position:fixed; inset:0; z-index:10000; background:rgba(15,23,42,0.97); align-items:center; justify-content:center;">
+    <div style="background:#1e293b; border:1px solid #334155; border-radius:16px; padding:40px 36px; max-width:480px; width:90%; text-align:center; color:#f8fafc;">
+      <div style="font-size:56px; margin-bottom:16px;">🔐</div>
+      <h2 style="margin:0 0 10px; font-size:22px; color:#f8fafc;">Limite d'évaluation atteinte</h2>
+      <p style="color:#94a3b8; margin:0 0 24px; line-height:1.6;">Vous avez atteint la limite de <strong style="color:#f59e0b;">20 tickets</strong> de la version d'évaluation.<br>Veuillez contacter votre revendeur <strong>SDBO</strong> (sdbocontact@gmail.com, <a href="http://www.sdbo.ma" target="_blank" style="color: #38bdf8;">www.sdbo.ma</a>, Tél: 0661605369) pour obtenir une clé d'activation.</p>
+      <div style="background:#0f172a; border:1px solid #1e3a5f; border-radius:8px; padding:12px 16px; margin-bottom:20px; text-align:left;">
+        <label style="font-size:11px; color:#64748b; font-weight:700; text-transform:uppercase; letter-spacing:0.05em;">Identifiant matériel (à communiquer au revendeur)</label>
+        <div style="display:flex; align-items:center; gap:8px; margin-top:6px;">
+          <code id="lockHardwareId" style="flex:1; font-size:14px; color:#38bdf8; font-family:monospace; word-break:break-all;">Chargement...</code>
+          <button id="copyHardwareIdBtn" type="button" style="min-height:28px; height:28px; padding:0 10px; font-size:11px; background:#1e3a5f; border-color:#2563eb; color:#93c5fd;">Copier</button>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; margin-bottom:12px;">
+        <input id="lockActivationKey" type="text" placeholder="XXXX-XXXX-XXXX-XXXX" style="flex:1; min-height:40px; height:40px; padding:0 12px; font-size:14px; font-family:monospace; border:1px solid #334155; background:#0f172a; color:#f8fafc; border-radius:6px; text-transform:uppercase;" autocomplete="off">
+        <button id="lockActivateBtn" type="button" class="primary" style="min-height:40px; height:40px; padding:0 16px;">Activer</button>
+      </div>
+      <p id="lockActivationError" style="color:#f87171; font-size:12px; min-height:18px; margin:0;"></p>
+    </div>
+  </div>
+
+  <!-- Activation Dialog (voluntary activation before limit) -->
+  <dialog id="activationDialog" style="width:90%; max-width:460px;">
+    <form id="activationForm" class="dialog-form">
+      <h2 style="margin-top:0;">🔑 Activer SMART Caisse</h2>
+      <p style="color:var(--muted); margin-bottom:16px;">Renseignez la clé d'activation fournie par votre revendeur <strong>SDBO</strong> (sdbocontact@gmail.com, <a href="http://www.sdbo.ma" target="_blank" style="color: var(--primary);">www.sdbo.ma</a>, Tél: 0661605369) pour passer en version complète.</p>
+      <div style="background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin-bottom:16px;">
+        <label style="font-size:11px; color:var(--muted); font-weight:700; text-transform:uppercase;">Votre identifiant matériel</label>
+        <div style="display:flex; align-items:center; gap:8px; margin-top:6px;">
+          <code id="dialogHardwareId" style="flex:1; font-size:13px; color:var(--primary); font-family:monospace; word-break:break-all;">Chargement...</code>
+          <button id="copyDialogHardwareIdBtn" type="button" style="min-height:28px; height:28px; padding:0 10px; font-size:11px;">Copier</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="activationKeyInput">Clé d'activation</label>
+        <input id="activationKeyInput" type="text" placeholder="XXXX-XXXX-XXXX-XXXX" style="font-family:monospace; text-transform:uppercase;" autocomplete="off" required>
+      </div>
+      <p id="activationError" style="color:var(--danger); font-size:12px; min-height:18px; margin:0 0 10px;"></p>
+      <div class="dialog-actions">
+        <button type="button" id="cancelActivationBtn" class="ghost">Annuler</button>
+        <button type="submit" class="primary">Valider la clé</button>
+      </div>
+    </form>
+  </dialog>
+
+  <section id="loginScreen" class="login-screen" aria-label="Authentification">
+    <form id="loginForm" class="login-box">
+      <p class="eyebrow">Connexion</p>
+      <h1>SMART Caisse</h1>
+      <label for="usernameInput">Utilisateur</label>
+      <input id="usernameInput" autocomplete="username" placeholder="admin ou caisse" required>
+      <label for="passwordInput">Mot de passe</label>
+      <input id="passwordInput" type="password" autocomplete="current-password" placeholder="Mot de passe" required>
+      <p id="loginError" class="form-error" role="alert"></p>
+      <button class="primary" type="submit">Entrer</button>
+      <div class="demo-users">
+        <span>Admin: admin / admin123</span>
+        <span>Caisse: caisse / 1234</span>
+      </div>
+      <div style="margin-top: 15px; text-align: center; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; line-height: 1.4;">
+        Contact SDBO : sdbocontact@gmail.com | <a href="http://www.sdbo.ma" target="_blank" style="color: var(--primary); text-decoration: none;">www.sdbo.ma</a> | Tél : 0661605369
+      </div>
+    </form>
+  </section>
+
+  <header class="app-header">
+    <div>
+      <p class="eyebrow">Caisse tactile</p>
+      <h1>SMART Caisse</h1>
+    </div>
+    <div class="header-actions">
+      <strong id="currentUser">Utilisateur</strong>
+      <button id="sessionControlBtn" type="button" title="Gestion de session" style="display: none;"></button>
+      <button id="historyBtn" type="button" title="Historique des ventes" style="display: none;" data-tr="btn_history">Historique</button>
+      <button id="toggleAdminBtn" class="admin-only primary" type="button" title="Administration">Administration</button>
+      <button id="reportXBtn" type="button" title="Rapport X utilisateur">Rapport X</button>
+      <button id="reportZBtn" class="admin-only" type="button" title="Rapport Z journee">Rapport Z</button>
+      <button id="exportBtn" class="icon-button" type="button" title="Exporter les ventes">CSV</button>
+      <button id="contactBtn" type="button" title="Contact SDBO">📞 Contact</button>
+      <button id="logoutBtn" class="ghost" type="button" title="Deconnexion">Sortir</button>
+    </div>
+  </header>
+
+  <main id="posShell" class="shell">
+    <div id="posLockScreen" class="pos-lock-overlay" style="display: none;">
+      <div class="lock-box">
+        <span style="font-size: 48px;">🔒</span>
+        <h2 data-tr="session_locked_title">Caisse verrouillée</h2>
+        <p data-tr="session_locked_desc">Veuillez ouvrir une journée de caisse pour commencer à vendre.</p>
+        <button id="posOpenSessionBtn" class="primary" type="button" data-tr="btn_open_session">Ouvrir la journée</button>
+      </div>
+    </div>
+    <section class="catalog" aria-label="Articles">
+      <div class="toolbar">
+        <input id="searchInput" type="search" placeholder="Rechercher un article ou code-barres" autocomplete="off" data-tr-placeholder="search_placeholder">
+        <select id="posSortSelect" class="filter-select" style="max-width: 160px; height: 46px; min-height: 46px;">
+          <option value="default" data-tr="sort_default">Tri par défaut</option>
+          <option value="name_asc" data-tr="sort_name_asc">Nom: A-Z</option>
+          <option value="name_desc" data-tr="sort_name_desc">Nom: Z-A</option>
+          <option value="price_asc" data-tr="sort_price_asc">Prix: Min-Max</option>
+          <option value="price_desc" data-tr="sort_price_desc">Prix: Max-Min</option>
+        </select>
+        <button id="scanBtn" type="button" title="Saisir un code-barres" data-tr="scan">Scan</button>
+      </div>
+      <div id="categoryTabs" class="tabs" role="tablist"></div>
+      <div id="productGrid" class="product-grid"></div>
+    </section>
+
+    <aside class="ticket" aria-label="Ticket">
+      <div class="ticket-head">
+        <div>
+          <p class="eyebrow" data-tr="cart_title">Ticket</p>
+          <h2 id="ticketNumber">Vente #1</h2>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button id="openDrawerBtn" class="ghost" type="button" style="min-height: 38px; height: 38px; padding: 0 10px; font-size: 13px; color: var(--primary); border-color: var(--primary);" title="Ouvrir le tiroir caisse">💵 Tiroir</button>
+          <button id="clearBtn" class="ghost" type="button" data-tr="clear_btn">Vider</button>
+        </div>
+      </div>
+
+      <div id="cartItems" class="cart-items"></div>
+
+      <!-- Pavé numérique POS -->
+      <div id="posNumpad" class="numpad-container">
+        <div class="numpad-grid">
+          <button type="button" class="num-btn" data-val="1">1</button>
+          <button type="button" class="num-btn" data-val="2">2</button>
+          <button type="button" class="num-btn" data-val="3">3</button>
+          <button type="button" class="mode-btn active" id="numpadModeQty" data-mode="qty" data-tr="qty">Qté</button>
+          
+          <button type="button" class="num-btn" data-val="4">4</button>
+          <button type="button" class="num-btn" data-val="5">5</button>
+          <button type="button" class="num-btn" data-val="6">6</button>
+          <button type="button" class="mode-btn" id="numpadModeDisc" data-mode="discount">%</button>
+          
+          <button type="button" class="num-btn" data-val="7">7</button>
+          <button type="button" class="num-btn" data-val="8">8</button>
+          <button type="button" class="num-btn" data-val="9">9</button>
+          <button type="button" class="mode-btn" id="numpadModePrice" data-mode="price" data-tr="price">Prix</button>
+          
+          <button type="button" class="num-btn sign-btn" data-val="sign">+/-</button>
+          <button type="button" class="num-btn" data-val="0">0</button>
+          <button type="button" class="num-btn dec-btn" data-val=",">,</button>
+          <button type="button" class="num-btn delete-btn" data-val="backspace">⌫</button>
+        </div>
+      </div>
+
+      <div class="totals">
+        <div><span data-tr="subtotal">Sous-total</span><strong id="subtotal">0.00 DH</strong></div>
+        <div><span data-tr="tax">TVA</span><strong id="tax">0.00 DH</strong></div>
+        <div class="grand-total"><span data-tr="total">Total</span><strong id="total">0.00 DH</strong></div>
+      </div>
+
+      <div class="sales-mode-selector" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;">
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <label style="font-size: 10px; font-weight: bold; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em;">Canal</label>
+          <div class="segmented-control" id="canalSelector" style="display: flex; background: #e2e8f0; border-radius: 6px; padding: 2px;">
+            <button type="button" class="segment-btn active" data-val="Sur place" style="flex: 1; border: 0; min-height: 32px; height: 32px; font-size: 11px; font-weight: bold; border-radius: 4px; padding: 0; background: var(--primary); color: white; cursor: pointer;">Sur place</button>
+            <button type="button" class="segment-btn" data-val="Glovo" style="flex: 1; border: 0; min-height: 32px; height: 32px; font-size: 11px; font-weight: bold; border-radius: 4px; padding: 0; background: transparent; color: var(--ink); cursor: pointer;">Glovo</button>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <label style="font-size: 10px; font-weight: bold; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em;">Règlement</label>
+          <div class="segmented-control" id="paymentModeSelector" style="display: flex; background: #e2e8f0; border-radius: 6px; padding: 2px;">
+            <button type="button" class="segment-btn active" data-val="Espèces" style="flex: 1; border: 0; min-height: 32px; height: 32px; font-size: 11px; font-weight: bold; border-radius: 4px; padding: 0; background: var(--primary); color: white; cursor: pointer;">Espèces</button>
+            <button type="button" class="segment-btn" data-val="Carte bancaire" style="flex: 1; border: 0; min-height: 32px; height: 32px; font-size: 11px; font-weight: bold; border-radius: 4px; padding: 0; background: transparent; color: var(--ink); cursor: pointer;">CB</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="payment">
+        <label for="paidInput" data-tr="received">Montant recu</label>
+        <input id="paidInput" inputmode="decimal" type="number" min="0" step="0.01" placeholder="0.00">
+        <div><span data-tr="change">Rendu</span><strong id="change">0.00 DH</strong></div>
+      </div>
+
+      <div class="actions">
+        <button id="cashBtn" class="primary" type="button" data-tr="checkout">Encaisser</button>
+        <button id="printBtn" type="button" data-tr="receipt">Ticket</button>
+        <button id="posHistoryBtn" type="button" data-tr="btn_history">Historique</button>
+      </div>
+    </aside>
+  </main>
+
+  <main id="adminShell" class="admin-shell" style="display: none;">
+    <aside class="admin-sidebar" aria-label="Navigation Admin">
+      <nav class="admin-nav">
+        <button id="adminTabDashboard" class="admin-nav-item active" type="button" data-tr="admin_dashboard">📊 Dashboard</button>
+        <button id="adminTabProducts" class="admin-nav-item" type="button" data-tr="admin_products">📦 Stock & Articles</button>
+        <button id="adminTabCategories" class="admin-nav-item" type="button" data-tr="admin_categories">🏷️ Catégories</button>
+        <button id="adminTabPrinters" class="admin-nav-item" type="button" data-tr="admin_printers">🖨️ Imprimantes</button>
+        <button id="adminTabUsers" class="admin-nav-item" type="button" data-tr="admin_users">👥 Utilisateurs & Droits</button>
+        <button id="adminTabSessions" class="admin-nav-item" type="button" data-tr="admin_sessions">📅 Sessions</button>
+        <button id="adminTabReports" class="admin-nav-item" type="button">📊 Rapports & Exports</button>
+        <button id="adminTabBackup" class="admin-nav-item" type="button">💾 Sauvegarde & Restauration</button>
+      </nav>
+      <div style="margin-top: auto; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; font-size: 11px; line-height: 1.4; color: var(--muted);">
+        <strong style="color: var(--ink); display: block; margin-bottom: 4px;">Support SDBO</strong>
+        Email: sdbocontact@gmail.com<br>
+        Web: <a href="http://www.sdbo.ma" target="_blank" style="color: var(--primary); text-decoration: none;">www.sdbo.ma</a><br>
+        Tél: 0661605369
+      </div>
+    </aside>
+
+    <section class="admin-content" aria-label="Contenu Admin">
+      <!-- Section Dashboard -->
+      <div id="adminSecDashboard" class="admin-section">
+        <div class="section-title">
+          <h2>Statistiques de vente</h2>
+          <span class="badge badge-date" id="dashboardDate">Aujourd'hui</span>
+        </div>
+        
+        <!-- Dashboard Statistics Filters -->
+        <div class="admin-filters" style="grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; background: var(--panel); border: 1px solid var(--line); padding: 12px; border-radius: 8px; margin-bottom: 8px;">
+          <div class="form-group" style="gap: 4px;">
+            <label style="font-size: 11px;" data-tr="filter_start_date">Date de début</label>
+            <input type="date" id="statsStartDate" class="filter-select" style="height: 38px; min-height: 38px; padding: 0 8px;">
+          </div>
+          <div class="form-group" style="gap: 4px;">
+            <label style="font-size: 11px;" data-tr="filter_end_date">Date de fin</label>
+            <input type="date" id="statsEndDate" class="filter-select" style="height: 38px; min-height: 38px; padding: 0 8px;">
+          </div>
+          <div class="form-group" style="gap: 4px;">
+            <label style="font-size: 11px;" data-tr="filter_user">Utilisateur</label>
+            <select id="statsUserFilter" class="filter-select" style="height: 38px; min-height: 38px; padding: 0 8px;">
+              <option value="Tous">Tous les utilisateurs</option>
+            </select>
+          </div>
+          <div class="form-group" style="gap: 4px;">
+            <label style="font-size: 11px;">Catégorie</label>
+            <select id="statsCategoryFilter" class="filter-select" style="height: 38px; min-height: 38px; padding: 0 8px;">
+              <option value="Tous">Toutes les catégories</option>
+            </select>
+          </div>
+          <div class="form-group" style="gap: 4px;">
+            <label style="font-size: 11px;" data-tr="filter_product">Produit</label>
+            <select id="statsProductFilter" class="filter-select" style="height: 38px; min-height: 38px; padding: 0 8px;">
+              <option value="Tous">Tous les produits</option>
+            </select>
+          </div>
+        </div>
+        
+        <div class="stats-grid">
+          <div class="stat-card card-blue">
+            <span class="stat-label">Chiffre d'Affaires</span>
+            <strong id="statRevenue" class="stat-val">0.00 DH</strong>
+            <span class="stat-desc">Revenu cumulé</span>
+          </div>
+          <div class="stat-card card-teal">
+            <span class="stat-label">Ventes du jour</span>
+            <strong id="statTodayRevenue" class="stat-val">0.00 DH</strong>
+            <span class="stat-desc" id="statTodayCount">0 transactions</span>
+          </div>
+          <div class="stat-card card-purple">
+            <span class="stat-label">Transactions</span>
+            <strong id="statTotalSales" class="stat-val">0</strong>
+            <span class="stat-desc">Tickets de caisse</span>
+          </div>
+          <div class="stat-card card-amber">
+            <span class="stat-label">Stock Faible</span>
+            <strong id="statLowStock" class="stat-val">0</strong>
+            <span class="stat-desc">Articles &lt; 10 unités</span>
+          </div>
+        </div>
+
+        <!-- CA Variance Card -->
+        <div class="dashboard-card full-width ca-analysis-card" style="margin-top: 12px; background: var(--panel); border: 1px solid var(--line); padding: 18px; border-radius: 8px;">
+          <h3 style="margin-top: 0; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">📈 Analyse du Chiffre d'Affaires & Écart de Stock</h3>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
+            <div style="background: var(--surface); padding: 12px; border-radius: 6px; border: 1px solid var(--line);">
+              <span style="font-size: 11px; color: var(--muted); display: block; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em;">Chiffre d'Affaires Potentiel</span>
+              <strong id="caPotentialVal" style="font-size: 20px; color: var(--primary); display: block; margin-top: 4px;">0.00 DH</strong>
+              <span style="font-size: 11px; color: var(--muted);">Valeur totale du stock disponible</span>
+            </div>
+            <div style="background: var(--surface); padding: 12px; border-radius: 6px; border: 1px solid var(--line);">
+              <span style="font-size: 11px; color: var(--muted); display: block; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em;">Chiffre d'Affaires Réel</span>
+              <strong id="caRealVal" style="font-size: 20px; color: var(--ok); display: block; margin-top: 4px;">0.00 DH</strong>
+              <span style="font-size: 11px; color: var(--muted);">Cumul des ventes réalisées filtrées</span>
+            </div>
+            <div style="background: var(--surface); padding: 12px; border-radius: 6px; border: 1px solid var(--line);">
+              <span style="font-size: 11px; color: var(--muted); display: block; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em;">Écart en valeur (MAD)</span>
+              <strong id="caEcartVal" style="font-size: 20px; color: var(--accent); display: block; margin-top: 4px;">0.00 DH</strong>
+              <span style="font-size: 11px; color: var(--muted);">Différence (Stock - Ventes)</span>
+            </div>
+            <div style="background: var(--surface); padding: 12px; border-radius: 6px; border: 1px solid var(--line);">
+              <span style="font-size: 11px; color: var(--muted); display: block; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em;">Taux d'écoulement du stock</span>
+              <strong id="caEcartPct" style="font-size: 20px; color: var(--primary-2); display: block; margin-top: 4px;">0.0%</strong>
+              <span style="font-size: 11px; color: var(--muted);">Ventes / (Ventes + Stock)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="dashboard-details" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px;">
+          <!-- Sales evolution chart -->
+          <div class="dashboard-card" style="grid-column: span 2;">
+            <h3>📈 Évolution des ventes dans le temps</h3>
+            <div style="width: 100%; height: 250px;">
+              <canvas id="salesEvolutionChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Product quantities chart -->
+          <div class="dashboard-card">
+            <h3>📊 Quantités vendues par article</h3>
+            <div style="width: 100%; height: 250px;">
+              <canvas id="productsQuantityChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Category pie chart -->
+          <div class="dashboard-card">
+            <h3>🍰 Répartition par Catégorie</h3>
+            <div style="width: 100%; height: 250px; display: flex; align-items: center; justify-content: center;">
+              <canvas id="categoryChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Channels & Payment modes doughnut charts -->
+          <div class="dashboard-card" style="grid-column: span 2;">
+            <h3>🏪 Canaux de vente et Modes de règlement</h3>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: center; height: 250px;">
+              <div style="position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;">
+                <h4 style="margin: 0 0 10px; font-size:12px; color:var(--muted); text-transform:uppercase;">Canaux (Sur place vs Glovo)</h4>
+                <div style="flex:1; width:100%; min-height:0; display:flex; justify-content:center; align-items:center;">
+                  <canvas id="channelsChart"></canvas>
+                </div>
+              </div>
+              <div style="position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;">
+                <h4 style="margin: 0 0 10px; font-size:12px; color:var(--muted); text-transform:uppercase;">Règlements (Espèces vs CB)</h4>
+                <div style="flex:1; width:100%; min-height:0; display:flex; justify-content:center; align-items:center;">
+                  <canvas id="paymentsChart"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Top products list -->
+          <div class="dashboard-card">
+            <h3>🏆 Articles les plus vendus</h3>
+            <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
+              <table class="dashboard-table">
+                <thead>
+                  <tr>
+                    <th>Article</th>
+                    <th class="text-right">Vendus</th>
+                    <th class="text-right">Revenu</th>
+                  </tr>
+                </thead>
+                <tbody id="topProductsTable">
+                  <tr><td colspan="3" class="text-center">Aucune vente enregistrée</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- User performance chart -->
+          <div class="dashboard-card">
+            <h3>👥 Rendement par Utilisateur</h3>
+            <div style="width: 100%; height: 250px; display: flex; align-items: center; justify-content: center;">
+              <canvas id="userPerformanceChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="dashboard-card full-width">
+          <h3>Historique des Ventes</h3>
+          <div class="table-responsive">
+            <table class="dashboard-table">
+              <thead>
+                <tr>
+                  <th>Ticket</th>
+                  <th>Date & Heure</th>
+                  <th>Caissier</th>
+                  <th>Articles</th>
+                  <th class="text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody id="salesHistoryTable">
+                <tr><td colspan="5" class="text-center">Aucun ticket enregistré</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section Stocks / Produits -->
+      <div id="adminSecProducts" class="admin-section" style="display: none;">
+        <div class="section-header">
+          <div>
+            <h2>Gestion de Stock & Articles</h2>
+            <p class="section-desc">Gérez vos articles, prix de vente, taxes et niveaux de stock.</p>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button id="viewStockMovementsBtn" type="button" style="min-height: 40px; height: 40px; padding: 0 14px;">🔄 Mouvements</button>
+            <button id="addProductBtn" class="primary" type="button">+ Nouveau Produit</button>
+          </div>
+        </div>
+
+        <div class="admin-filters">
+          <input id="adminProductSearch" type="search" placeholder="Rechercher par nom ou code..." class="filter-search">
+          <select id="adminProductCategoryFilter" class="filter-select">
+            <option value="Tous">Toutes les catégories</option>
+          </select>
+        </div>
+
+        <div class="table-responsive">
+          <table class="dashboard-table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Nom de l'article</th>
+                <th>Catégorie</th>
+                <th class="text-right">Prix</th>
+                <th class="text-right">Dispo</th>
+                <th class="text-right">Réservé</th>
+                <th class="text-right">Vendu</th>
+                <th class="text-right">Valeur</th>
+                <th class="text-right">Seuil Alerte</th>
+                <th class="text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminProductsTable">
+              <!-- Dynamic content -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Section Catégories -->
+      <div id="adminSecCategories" class="admin-section" style="display: none;">
+        <div class="section-header">
+          <div>
+            <h2>Paramétrage des Catégories</h2>
+            <p class="section-desc">Créez et supprimez les catégories pour organiser votre caisse.</p>
+          </div>
+        </div>
+
+        <div class="category-manager-layout">
+          <form id="addCategoryForm" class="add-category-form">
+            <h3>Nouvelle Catégorie</h3>
+            <div class="form-group">
+              <label for="newCategoryInput">Nom de la catégorie</label>
+              <input id="newCategoryInput" type="text" placeholder="Ex: Dessert, Épices..." required autocomplete="off">
+            </div>
+            <button class="primary" type="submit">Ajouter</button>
+          </form>
+
+          <div class="category-list-container">
+            <h3>Catégories existantes</h3>
+            <div class="table-responsive">
+              <table class="dashboard-table">
+                <thead>
+                  <tr>
+                    <th>Catégorie</th>
+                    <th class="text-right">Nombre d'articles</th>
+                    <th class="text-center">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="adminCategoriesTable">
+                  <!-- Dynamic categories list -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section Imprimantes -->
+      <div id="adminSecPrinters" class="admin-section" style="display: none;">
+        <div class="section-header">
+          <div>
+            <h2>Configuration des Imprimantes Réseau</h2>
+            <p class="section-desc">Configurez vos imprimantes ticket client et cuisine via le proxy WDLink.</p>
+          </div>
+        </div>
+
+        <form id="printersForm" class="add-category-form" style="width: 100%; max-width: 600px;">
+          <h3 data-tr="general_config">Configuration Générale</h3>
+          <div class="form-group">
+            <label for="appLanguage" data-tr="select_language">Langue de l'application</label>
+            <select id="appLanguage" class="filter-select">
+              <option value="fr">Français</option>
+              <option value="ar">العربية (Arabe)</option>
+            </select>
+          </div>
+          
+          <hr style="border: 0; border-top: 1px solid var(--line); margin: 16px 0;">
+          
+          <h3 data-tr="printer_proxy_title">Proxy d'impression WDLink</h3>
+          <div class="form-group">
+            <label for="printerProxyIp" data-tr="printer_proxy_label">Adresse du Proxy WDLink (ex: http://localhost:8099)</label>
+            <input id="printerProxyIp" type="text" placeholder="http://localhost:8099" required autocomplete="off">
+          </div>
+          
+          <hr style="border: 0; border-top: 1px solid var(--line); margin: 16px 0;">
+          
+          <h3 data-tr="ticket_custom_title">Mise en page du ticket</h3>
+          <div class="form-group">
+            <label for="ticketLogoInput" data-tr="label_ticket_logo">Logo du ticket (JPEG/PNG)</label>
+            <div style="display: flex; gap: 12px; align-items: center; margin-top: 5px;">
+              <input id="ticketLogoInput" type="file" accept="image/jpeg,image/png" style="width: auto; height: auto; min-height: auto;">
+              <button id="resetLogoBtn" class="delete-btn" type="button" style="display: none; height: 38px; border-radius: 6px; padding: 0 12px;" data-tr="btn_reset_logo">Supprimer Logo</button>
+            </div>
+            <div id="logoPreviewContainer" style="margin-top: 10px; display: none;">
+              <img id="ticketLogoPreview" src="" alt="Aperçu Logo" style="max-height: 80px; border: 1px solid var(--line); border-radius: 4px; padding: 4px;">
+            </div>
+          </div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="ticketHeader" data-tr="label_ticket_header">En-tête du ticket</label>
+              <input id="ticketHeader" type="text" placeholder="SMART CAISSE" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label for="ticketFooter" data-tr="label_ticket_footer">Pied de page (Remerciement)</label>
+              <input id="ticketFooter" type="text" placeholder="Merci de votre visite !" autocomplete="off">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="ticketMessage" data-tr="label_ticket_message">Message personnalisé</label>
+            <input id="ticketMessage" type="text" placeholder="A bientôt" autocomplete="off">
+          </div>
+
+          <hr style="border: 0; border-top: 1px solid var(--line); margin: 16px 0;">
+          
+          <h3>Imprimante Ticket Directe (Client)</h3>
+          <div class="form-group" style="flex-direction: row; gap: 10px; align-items: center;">
+            <input id="printerTicketActive" type="checkbox" style="width: auto; min-height: auto; margin: 0;">
+            <label for="printerTicketActive" style="font-weight: normal; cursor: pointer;">Activer l'impression directe du ticket</label>
+          </div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="printerTicketIp">Adresse IP Imprimante</label>
+              <input id="printerTicketIp" type="text" placeholder="192.168.1.100" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label for="printerTicketPort">Port (RAW)</label>
+              <input id="printerTicketPort" type="number" placeholder="9100" autocomplete="off">
+            </div>
+          </div>
+          <div style="margin-top: 10px;">
+            <button id="testTicketPrinterBtn" type="button" style="min-height: 38px; height: 38px; padding: 0 14px; background: var(--ok); color: white; border-color: var(--ok); font-size: 13px;">🔌 Tester l'imprimante ticket</button>
+          </div>
+
+          <hr style="border: 0; border-top: 1px solid var(--line); margin: 16px 0;">
+
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 16px; border-bottom: 2px solid var(--line); padding-bottom: 8px;">
+            <h3 style="margin: 0;">Imprimantes de Cuisine</h3>
+            <button id="addKitchenPrinterBtn" class="primary" type="button" style="min-height: 32px; height: 32px; font-size: 12px; padding: 0 10px;">+ Ajouter</button>
+          </div>
+          <div class="table-responsive" style="margin-top: 10px; max-height: 250px; overflow-y: auto;">
+            <table class="dashboard-table" style="font-size: 13px;">
+              <thead>
+                <tr>
+                  <th>Nom</th>
+                  <th>IP Imprimante</th>
+                  <th>Port</th>
+                  <th>Catégories</th>
+                  <th>Statut</th>
+                  <th class="text-center">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="kitchenPrintersTableBody">
+                <tr><td colspan="6" class="text-center">Aucune imprimante cuisine configurée</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div style="display: flex; gap: 12px; margin-top: 16px;">
+            <button class="primary" type="submit" data-tr="btn_save_config">Enregistrer la configuration</button>
+            <button id="testPrintersBtn" class="icon-button" type="button" style="background: var(--muted); border-color: var(--muted); color: white;" data-tr="btn_test_proxy">Tester Connexion Proxy</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Section Utilisateurs et Droits -->
+      <div id="adminSecUsers" class="admin-section" style="display: none;">
+        <div class="section-header">
+          <div>
+            <h2 data-tr="users_rights_title">Gestion des Utilisateurs & Droits d'Accès</h2>
+            <p class="section-desc" data-tr="users_rights_desc">Gérez les comptes utilisateurs de la caisse et leurs permissions.</p>
+          </div>
+        </div>
+
+        <div class="category-manager-layout" style="grid-template-columns: 350px 1fr;">
+          <!-- Left side: User accounts and Creation form -->
+          <div style="display: flex; flex-direction: column; gap: 20px;">
+            <form id="addUserForm" class="add-category-form">
+              <h3 id="userFormTitle" data-tr="new_user">Nouvel Utilisateur</h3>
+              <input type="hidden" id="userEditMode" value="false">
+              <input type="hidden" id="editUsernameOriginal" value="">
+              
+              <div class="form-group">
+                <label for="newUsername" data-tr="username_label">Identifiant</label>
+                <input id="newUsername" type="text" placeholder="ex: caissier2" required autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="newUserPassword" data-tr="password_label">Mot de passe</label>
+                <input id="newUserPassword" type="password" placeholder="Mot de passe" required>
+              </div>
+              <div class="form-group">
+                <label for="newFullName" data-tr="fullname_label">Nom complet</label>
+                <input id="newFullName" type="text" placeholder="ex: Othmane Bennani" required autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="newUserRole" data-tr="role_label">Rôle</label>
+                <select id="newUserRole">
+                  <option value="user" data-tr="role_user">Caissier</option>
+                  <option value="admin" data-tr="role_admin">Administrateur</option>
+                </select>
+              </div>
+              <button class="primary" type="submit" data-tr="btn_save">Enregistrer</button>
+              <button id="cancelUserEditBtn" class="ghost" type="button" style="display: none;" data-tr="btn_cancel">Annuler</button>
+            </form>
+
+            <div class="category-list-container">
+              <h3 data-tr="active_users">Utilisateurs actifs</h3>
+              <div class="table-responsive">
+                <table class="dashboard-table">
+                  <thead>
+                    <tr>
+                      <th data-tr="username_col">Utilisateur</th>
+                      <th data-tr="role_col">Rôle</th>
+                      <th class="text-center">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminUsersTable">
+                    <!-- Dynamic users list -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right side: Permissions configuration by Role -->
+          <div class="category-list-container">
+            <h3 data-tr="permissions_title">Permissions par Rôle</h3>
+            <p class="section-desc" data-tr="permissions_desc">Sélectionnez un rôle pour configurer ses permissions. Le rôle Administrateur conserve tous les droits.</p>
+            
+            <div class="form-group" style="margin-bottom: 15px; margin-top: 10px;">
+              <label for="permRoleSelect" style="font-weight: bold;" data-tr="label_role_to_configure">Rôle à configurer</label>
+              <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
+                <select id="permRoleSelect" class="filter-select" style="flex: 1; max-width: none; height: 40px; min-height: 40px;"></select>
+                <button id="deleteRoleBtn" class="delete-btn" type="button" style="height: 40px; border-radius: 6px; display: none;" data-tr="btn_delete_role">Supprimer</button>
+              </div>
+            </div>
+            
+            <div class="form-group" style="margin-bottom: 15px; padding: 10px; border: 1px dashed var(--line); border-radius: 6px;">
+              <label for="newRoleName" style="font-weight: bold; font-size: 13px;" data-tr="label_create_custom_role">Nouveau rôle personnalisé</label>
+              <div style="display: flex; gap: 10px; margin-top: 5px;">
+                <input id="newRoleName" type="text" placeholder="Ex: Manager, Serveur..." style="flex: 1; height: 36px; min-height: 36px; padding: 0 10px;" data-tr-placeholder="placeholder_new_role">
+                <button id="createRoleBtn" class="primary" type="button" style="height: 36px; padding: 0 15px;" data-tr="btn_create">Créer</button>
+              </div>
+            </div>
+
+            <form id="permissionsForm" style="display: flex; flex-direction: column; gap: 16px; margin-top: 10px;">
+              <div class="form-group" style="flex-direction: row; gap: 12px; align-items: center;">
+                <input id="permEditPrice" type="checkbox" style="width: auto; min-height: auto; margin: 0;">
+                <label for="permEditPrice" style="font-weight: normal; cursor: pointer;" data-tr="perm_edit_price">Autoriser la modification des prix des articles</label>
+              </div>
+              <div class="form-group" style="flex-direction: row; gap: 12px; align-items: center;">
+                <input id="permApplyDiscount" type="checkbox" style="width: auto; min-height: auto; margin: 0;">
+                <label for="permApplyDiscount" style="font-weight: normal; cursor: pointer;" data-tr="perm_apply_discount">Autoriser l'application de remises (%) sur les lignes</label>
+              </div>
+              <div class="form-group" style="flex-direction: row; gap: 12px; align-items: center;">
+                <input id="permClearCart" type="checkbox" style="width: auto; min-height: auto; margin: 0;">
+                <label for="permClearCart" style="font-weight: normal; cursor: pointer;" data-tr="perm_clear_cart">Autoriser le vidage complet du panier</label>
+              </div>
+              <div class="form-group" style="flex-direction: row; gap: 12px; align-items: center;">
+                <input id="permDeleteCartLine" type="checkbox" style="width: auto; min-height: auto; margin: 0;">
+                <label for="permDeleteCartLine" style="font-weight: normal; cursor: pointer;" data-tr="perm_delete_cart_line">Autoriser la suppression d'un article du panier</label>
+              </div>
+              <div class="form-group" style="flex-direction: row; gap: 12px; align-items: center;">
+                <input id="permValidateCheckout" type="checkbox" style="width: auto; min-height: auto; margin: 0;">
+                <label for="permValidateCheckout" style="font-weight: normal; cursor: pointer;" data-tr="perm_validate_checkout">Autoriser l'encaissement et la validation des ventes</label>
+              </div>
+              <div class="form-group" style="flex-direction: row; gap: 12px; align-items: center;">
+                <input id="permViewReports" type="checkbox" style="width: auto; min-height: auto; margin: 0;">
+                <label for="permViewReports" style="font-weight: normal; cursor: pointer;" data-tr="perm_view_reports">Autoriser la consultation du Rapport X de fin de service</label>
+              </div>
+              <div class="form-group" style="flex-direction: row; gap: 12px; align-items: center;">
+                <input id="permViewReportZ" type="checkbox" style="width: auto; min-height: auto; margin: 0;">
+                <label for="permViewReportZ" style="font-weight: normal; cursor: pointer;" data-tr="perm_view_report_z">Autoriser la consultation du Rapport Z de la journée</label>
+              </div>
+              <div class="form-group" style="flex-direction: row; gap: 12px; align-items: center;">
+                <input id="permAccessDashboard" type="checkbox" style="width: auto; min-height: auto; margin: 0;">
+                <label for="permAccessDashboard" style="font-weight: normal; cursor: pointer;" data-tr="perm_access_dashboard">Autoriser l'accès au Dashboard (statistiques)</label>
+              </div>
+              <div class="form-group" style="flex-direction: row; gap: 12px; align-items: center;">
+                <input id="permAccessProducts" type="checkbox" style="width: auto; min-height: auto; margin: 0;">
+                <label for="permAccessProducts" style="font-weight: normal; cursor: pointer;" data-tr="perm_access_products">Autoriser la gestion du stock et des articles</label>
+              </div>
+              <div class="form-group" style="flex-direction: row; gap: 12px; align-items: center;">
+                <input id="permAccessCategories" type="checkbox" style="width: auto; min-height: auto; margin: 0;">
+                <label for="permAccessCategories" style="font-weight: normal; cursor: pointer;" data-tr="perm_access_categories">Autoriser le paramétrage des catégories</label>
+              </div>
+              <div class="form-group" style="flex-direction: row; gap: 12px; align-items: center;">
+                <input id="permAccessPrinters" type="checkbox" style="width: auto; min-height: auto; margin: 0;">
+                <label for="permAccessPrinters" style="font-weight: normal; cursor: pointer;" data-tr="perm_access_printers">Autoriser la configuration des imprimantes</label>
+              </div>
+              
+              <button class="primary" type="submit" style="align-self: flex-start; margin-top: 10px;" data-tr="btn_save_permissions">Enregistrer les permissions</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section Sessions -->
+      <div id="adminSecSessions" class="admin-section" style="display: none;">
+        <div class="section-header">
+          <div>
+            <h2 data-tr="sessions_management_title">Historique des Sessions de Caisse</h2>
+            <p class="section-desc" data-tr="sessions_management_desc">Consultez l'historique des ouvertures et fermetures de caisse, fonds de départ, ventes et écarts de caisse.</p>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="dashboard-table">
+            <thead>
+              <tr>
+                <th data-tr="col_session_id">Session ID</th>
+                <th data-tr="col_session_opened">Ouverture</th>
+                <th data-tr="col_session_closed">Fermeture</th>
+                <th data-tr="col_session_initial" class="text-right">Fond de départ</th>
+                <th data-tr="col_session_expected" class="text-right">Attendu</th>
+                <th data-tr="col_session_real" class="text-right">Réel</th>
+                <th data-tr="col_session_discrepancy" class="text-right">Écart</th>
+                <th class="text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminSessionsTable">
+              <!-- Dynamic sessions log -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Section Rapports -->
+      <div id="adminSecReports" class="admin-section" style="display: none;">
+        <div class="section-title">
+          <h2>Rapports de ventes & Exports</h2>
+          <span class="badge badge-date">Exportation avancée</span>
+        </div>
+
+        <div class="admin-filters" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; background: var(--panel); border: 1px solid var(--line); padding: 12px; border-radius: 8px; margin-bottom: 12px;">
+          <div class="form-group" style="gap: 4px;">
+            <label style="font-size: 11px;">Date de début</label>
+            <input type="date" id="repStartDate" class="filter-select" style="height: 38px; min-height: 38px; padding: 0 8px;">
+          </div>
+          <div class="form-group" style="gap: 4px;">
+            <label style="font-size: 11px;">Date de fin</label>
+            <input type="date" id="repEndDate" class="filter-select" style="height: 38px; min-height: 38px; padding: 0 8px;">
+          </div>
+          <div class="form-group" style="gap: 4px;">
+            <label style="font-size: 11px;">Canal de vente</label>
+            <select id="repCanalFilter" class="filter-select" style="height: 38px; min-height: 38px; padding: 0 8px;">
+              <option value="Tous">Tous les canaux</option>
+              <option value="Sur place">Sur place</option>
+              <option value="Glovo">Glovo</option>
+            </select>
+          </div>
+          <div class="form-group" style="gap: 4px;">
+            <label style="font-size: 11px;">Mode de paiement</label>
+            <select id="repPaymentFilter" class="filter-select" style="height: 38px; min-height: 38px; padding: 0 8px;">
+              <option value="Tous">Tous les modes</option>
+              <option value="Espèces">Espèces</option>
+              <option value="Carte bancaire">Carte bancaire</option>
+            </select>
+          </div>
+          <div class="form-group" style="gap: 4px;">
+            <label style="font-size: 11px;">Utilisateur</label>
+            <select id="repUserFilter" class="filter-select" style="height: 38px; min-height: 38px; padding: 0 8px;">
+              <option value="Tous">Tous les utilisateurs</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 12px; margin-bottom: 16px;">
+          <button id="btnExportExcel" class="primary" style="height: 42px; padding: 0 16px; display: flex; align-items: center; gap: 8px;">
+            <span>📥</span> Exporter vers Excel (.xlsx)
+          </button>
+          <button id="btnExportPdf" style="height: 42px; padding: 0 16px; background: #b91c1c; border-color: #b91c1c; color: white; display: flex; align-items: center; gap: 8px;">
+            <span>📄</span> Exporter en PDF
+          </button>
+        </div>
+
+        <!-- Raw sales table preview -->
+        <div class="dashboard-card full-width" style="flex: 1; min-height: 250px;">
+          <h3>Aperçu des transactions correspondantes</h3>
+          <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+            <table class="dashboard-table">
+              <thead>
+                <tr>
+                  <th>Ticket</th>
+                  <th>Date & Heure</th>
+                  <th>Canal</th>
+                  <th>Paiement</th>
+                  <th>Caissier</th>
+                  <th>Détails articles</th>
+                  <th class="text-right">HT</th>
+                  <th class="text-right">TVA</th>
+                  <th class="text-right">TTC</th>
+                </tr>
+              </thead>
+              <tbody id="reportsPreviewTableBody">
+                <!-- Dynamic list -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section Sauvegarde & Restauration -->
+      <div id="adminSecBackup" class="admin-section" style="display: none; flex-direction: column; gap: 16px;">
+        <div class="section-title">
+          <h2>Sauvegarde & Restauration de la base de données</h2>
+          <span class="badge badge-date">Administrateur Système</span>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
+          <!-- Manual Actions Card -->
+          <div class="dashboard-card" style="display: flex; flex-direction: column; gap: 12px;">
+            <h3>Sauvegarde manuelle</h3>
+            <p style="font-size: 13px; color: var(--muted); margin: 0;">Lancer une sauvegarde complète instantanée comprenant tous les articles, ventes, sessions, imprimantes, historiques de stock et configurations.</p>
+            <button id="btnCreateBackup" class="primary" type="button" style="height: 42px; align-self: flex-start; display: flex; align-items: center; gap: 8px;">
+              <span>💾</span> Lancer la sauvegarde
+            </button>
+            
+            <hr style="border: 0; border-top: 1px solid var(--line); margin: 8px 0;">
+            
+            <h3>Restauration à partir d'un fichier externe</h3>
+            <p style="font-size: 13px; color: var(--muted); margin: 0;">Sélectionnez un fichier de sauvegarde (.zip) depuis votre machine pour écraser et restaurer les données.</p>
+            <div style="display: flex; gap: 8px; align-items: center; margin-top: 5px;">
+              <input id="restoreFileInput" type="file" accept=".zip" style="display: none;">
+              <button id="btnUploadRestore" type="button" style="height: 40px; padding: 0 12px;">📂 Sélectionner le fichier</button>
+              <span id="restoreFileName" style="font-size: 12px; color: var(--muted);">Aucun fichier</span>
+            </div>
+            <button id="btnExecuteRestore" class="danger-btn" type="button" style="height: 40px; display: none; align-items: center; gap: 8px; margin-top: 8px; border-color: var(--danger); background: var(--danger); color: white;">
+              <span>⚠️</span> Restaurer les données
+            </button>
+          </div>
+
+          <!-- Auto Backup Settings Card -->
+          <div class="dashboard-card" style="display: flex; flex-direction: column; gap: 10px;">
+            <h3>Sauvegardes automatiques (Optionnel)</h3>
+            <form id="autoBackupForm" style="display: flex; flex-direction: column; gap: 10px;">
+              <div class="form-group">
+                <label for="backupFreq">Fréquence de sauvegarde</label>
+                <select id="backupFreq" class="filter-select">
+                  <option value="none">Désactivée</option>
+                  <option value="daily">Quotidienne</option>
+                  <option value="weekly">Hebdomadaire</option>
+                  <option value="monthly">Mensuelle</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="backupTime">Heure d'exécution</label>
+                <input id="backupTime" type="time" class="filter-select" value="23:00">
+              </div>
+              <div class="form-group">
+                <label for="backupKeepCount">Nombre de sauvegardes à conserver</label>
+                <input id="backupKeepCount" type="number" class="filter-select" min="1" max="100" value="7">
+              </div>
+              <button class="primary" type="submit" style="align-self: flex-start; height: 38px; padding: 0 14px;">Enregistrer les options</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- History of Backups Card -->
+        <div class="dashboard-card full-width">
+          <h3>Historique des sauvegardes locales</h3>
+          <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
+            <table class="dashboard-table">
+              <thead>
+                <tr>
+                  <th>Fichier</th>
+                  <th>Date & Heure</th>
+                  <th class="text-right">Taille</th>
+                  <th class="text-center">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="backupsHistoryTableBody">
+                <!-- Backup history list -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Audit Log Card -->
+        <div class="dashboard-card full-width">
+          <h3>Journal d'audit des opérations</h3>
+          <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
+            <table class="dashboard-table">
+              <thead>
+                <tr>
+                  <th>Date & Heure</th>
+                  <th>Utilisateur</th>
+                  <th>Opération</th>
+                  <th>Fichier</th>
+                  <th>Résultat</th>
+                </tr>
+              </thead>
+              <tbody id="backupAuditTableBody">
+                <!-- Audit logs -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="historyDialog" style="width: 90%; max-width: 600px;">
+    <form method="dialog" class="dialog-form">
+      <h2 data-tr="history_title">Historique des tickets</h2>
+      <div class="table-responsive" style="max-height: 400px; margin-top: 12px; overflow-y: auto;">
+        <table class="dashboard-table">
+          <thead>
+            <tr>
+              <th data-tr="col_ticket">Ticket</th>
+              <th data-tr="col_date">Date & Heure</th>
+              <th data-tr="col_total" class="text-right">Total</th>
+              <th class="text-center">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody">
+            <!-- Dynamic sales list -->
+          </tbody>
+        </table>
+      </div>
+      <div class="dialog-actions">
+        <button id="closeHistoryBtn" value="cancel" type="button" data-tr="btn_close">Fermer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="sessionDialog">
+    <form id="sessionForm" class="dialog-form">
+      <h2 id="sessionDialogTitle">Ouverture de session</h2>
+      
+      <div id="sessionOpenFields">
+        <div class="form-group">
+          <label for="openingFloatInput">Fond de caisse initial (DH)</label>
+          <input id="openingFloatInput" type="number" min="0" step="0.01" placeholder="300.00" required>
+        </div>
+      </div>
+
+      <div id="sessionCloseFields" style="display: none;">
+        <div style="background: var(--surface); padding: 12px; border-radius: 8px; margin-bottom: 12px; display: grid; gap: 8px;">
+          <div style="display: flex; justify-content: space-between;">
+            <span data-tr="session_initial_float">Fond initial :</span>
+            <strong id="sessionClosingInitial">0.00 DH</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between;">
+            <span data-tr="session_expected_sales">Ventes attendues :</span>
+            <strong id="sessionClosingExpectedSales">0.00 DH</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-weight: bold; border-top: 1px solid var(--line); padding-top: 8px;">
+            <span data-tr="session_expected_float">Fond attendu :</span>
+            <strong id="sessionClosingExpectedTotal">0.00 DH</strong>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="closingFloatInput" data-tr="label_real_cash">Espèces comptées en caisse (DH)</label>
+          <input id="closingFloatInput" type="number" min="0" step="0.01" placeholder="450.00" required>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-top: 8px; font-weight: bold;" id="sessionDiscrepancyRow">
+          <span data-tr="session_discrepancy">Écart de caisse :</span>
+          <strong id="sessionClosingDiscrepancy">0.00 DH</strong>
+        </div>
+      </div>
+
+      <div class="dialog-actions">
+        <button id="cancelSessionBtn" class="ghost" type="button" data-tr="btn_cancel">Annuler</button>
+        <button id="submitSessionBtn" class="primary" type="submit" data-tr="btn_validate">Valider</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="productDialog">
+    <form id="productForm" class="dialog-form">
+      <h2 id="productDialogTitle">Ajouter un produit</h2>
+      <input type="hidden" id="prodEditMode" value="false">
+      
+      <div class="form-group">
+        <label for="prodId">Code produit / Code-barres</label>
+        <input id="prodId" type="text" placeholder="Ex: 1004" required>
+      </div>
+
+      <div class="form-group">
+        <label for="prodName">Nom de l'article</label>
+        <input id="prodName" type="text" placeholder="Ex: Café long" required>
+      </div>
+
+      <div class="form-group">
+        <label for="prodCategory">Catégorie</label>
+        <select id="prodCategory" required>
+          <!-- Categories list -->
+        </select>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="prodPrice">Prix de vente (DH)</label>
+          <input id="prodPrice" type="number" min="0" step="0.01" placeholder="0.00" required>
+        </div>
+        <div class="form-group">
+          <label for="prodTax">TVA</label>
+          <select id="prodTax">
+            <option value="0">0%</option>
+            <option value="0.07">7%</option>
+            <option value="0.1" selected>10%</option>
+            <option value="0.14">14%</option>
+            <option value="0.2">20%</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="prodStock">Quantité en Stock</label>
+        <input id="prodStock" type="number" min="0" placeholder="100" required>
+      </div>
+
+      <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+        <div class="form-group">
+          <label for="prodMinStock">Seuil d'alerte Stock</label>
+          <input id="prodMinStock" type="number" min="0" placeholder="10" value="10" required>
+        </div>
+        <div class="form-group">
+          <label for="prodReserved">Stock Réservé (manuel)</label>
+          <input id="prodReserved" type="number" min="0" placeholder="0" value="0" required>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="prodImageUrl">Image du produit (Téléverser ou URL)</label>
+        <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+          <input id="prodImageUrl" type="text" placeholder="URL de l'image (ex: https://...)" style="flex: 1;">
+          <input id="prodImageFile" type="file" accept="image/*" style="display: none;">
+          <button id="uploadProdImageBtn" type="button" style="min-height: 38px; height: 38px; padding: 0 12px; font-size: 13px;">Téléverser</button>
+        </div>
+        <div id="prodImagePreviewContainer" style="display: none; align-items: center; gap: 12px; background: var(--surface); padding: 8px; border-radius: 6px; border: 1px solid var(--line);">
+          <img id="prodImagePreview" src="" alt="Aperçu" style="width: 48px; height: 48px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line);">
+          <span id="prodImageName" style="font-size: 12px; color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Aucun fichier</span>
+          <button id="clearProdImageBtn" type="button" class="delete-btn" style="min-height: 30px; height: 30px; padding: 0 8px; font-size: 11px; margin: 0; background: var(--danger); color: white;">Supprimer</button>
+        </div>
+      </div>
+
+      <div class="dialog-actions">
+        <button id="cancelProductBtn" class="ghost" type="button">Annuler</button>
+        <button class="primary" type="submit">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="receiptDialog">
+    <form method="dialog">
+      <h2 data-tr="receipt_title">Ticket de caisse</h2>
+      
+      <!-- Hidden raw text receipt for background utility operations (sharing, copying) -->
+      <pre id="receiptText" style="display: none;"></pre>
+      
+      <div class="receipt-paper-wrapper">
+        <div id="receiptPaper" class="receipt-paper">
+          <!-- Populated dynamically via renderHtmlReceipt -->
+        </div>
+      </div>
+      
+      <div class="dialog-actions">
+        <button id="cancelTicketBtn" class="danger-btn" type="button" style="display: none;">Annuler Ticket</button>
+        <button id="closeReceiptBtn" value="cancel" type="button" data-tr="btn_close">Fermer</button>
+        <button id="receiptPrintBtn" type="button" data-tr="btn_print">Imprimer</button>
+        <button id="shareBtn" class="primary" value="default" type="button" data-tr="btn_share">Partager</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="reportDialog">
+    <form method="dialog">
+      <h2 id="reportTitle">Rapport</h2>
+      
+      <!-- Date filter selector inside report modal -->
+      <div class="form-group" style="margin: 10px 0; max-width: 200px;">
+        <label for="reportDateInput" style="font-size: 12px; font-weight: bold;" data-tr="label_report_date">Date du rapport</label>
+        <input type="date" id="reportDateInput" class="filter-select" style="height: 38px; min-height: 38px; padding: 0 8px; margin-top: 4px;">
+      </div>
+      
+      <pre id="reportText"></pre>
+      <div class="dialog-actions">
+        <button id="closeReportBtn" value="cancel" type="button" data-tr="btn_close">Fermer</button>
+        <button id="reportPrintBtn" class="primary" type="button" style="display: none;" data-tr="btn_print">Imprimer</button>
+        <button id="copyReportBtn" class="primary" value="default" type="button" data-tr="btn_copy">Copier</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="kitchenPrinterDialog" style="width: 90%; max-width: 450px;">
+    <form id="kitchenPrinterForm" class="dialog-form">
+      <h2 id="kpDialogTitle">Ajouter une Imprimante Cuisine</h2>
+      <input type="hidden" id="kpId" value="">
+      <div class="form-group">
+        <label for="kpName">Nom de l'imprimante</label>
+        <input id="kpName" type="text" placeholder="Ex: Cuisine chaude / Grillades" required autocomplete="off">
+      </div>
+      <div class="form-grid" style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px;">
+        <div class="form-group">
+          <label for="kpIp">Adresse IP</label>
+          <input id="kpIp" type="text" placeholder="192.168.1.101" required autocomplete="off">
+        </div>
+        <div class="form-group">
+          <label for="kpPort">Port (RAW)</label>
+          <input id="kpPort" type="number" placeholder="9100" value="9100" required autocomplete="off">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Catégories d'articles à imprimer (Laissez tout décoché pour tout envoyer)</label>
+        <div id="kpCategoriesContainer" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 5px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; max-height: 120px; overflow-y: auto; background: var(--surface);">
+          <!-- Dynamically populated checkboxes -->
+        </div>
+        <input id="kpCategories" type="hidden">
+      </div>
+      <div class="form-group" style="flex-direction: row; gap: 8px; align-items: center; margin-top: 10px;">
+        <input id="kpActive" type="checkbox" checked style="width: auto; min-height: auto; margin: 0;">
+        <label for="kpActive" style="font-weight: normal; cursor: pointer;">Imprimante active</label>
+      </div>
+      <p id="kpFormError" style="color: var(--danger); font-size: 12px; min-height: 18px; margin: 5px 0 0;"></p>
+      <div class="dialog-actions">
+        <button id="cancelKpBtn" class="ghost" type="button">Annuler</button>
+        <button class="primary" type="submit">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="stockMovementsDialog" style="width: 95%; max-width: 800px; padding: 24px;">
+    <form method="dialog" class="dialog-form" style="display: flex; flex-direction: column; gap: 15px; height: 90vh; max-height: 600px;">
+      <h2 style="margin: 0;">🔄 Historique des Mouvements de Stock</h2>
+      
+      <div style="display: flex; gap: 12px; align-items: center; margin-bottom: 5px;">
+        <div style="flex: 1; display: flex; gap: 8px;">
+          <input type="date" id="smFilterStartDate" class="filter-select" style="height: 38px; min-height: 38px; padding: 0 8px;" placeholder="Date début">
+          <input type="date" id="smFilterEndDate" class="filter-select" style="height: 38px; min-height: 38px; padding: 0 8px;" placeholder="Date fin">
+          <select id="smFilterType" class="filter-select" style="height: 38px; min-height: 38px; padding: 0 8px;">
+            <option value="Tous">Tous les types</option>
+            <option value="Initialisation">Initialisation</option>
+            <option value="Ajustement">Ajustement</option>
+            <option value="Vente">Vente</option>
+            <option value="Retour de vente">Retour de vente</option>
+          </select>
+        </div>
+        <button id="clearSmHistoryBtn" type="button" style="height: 38px; min-height: 38px; background: var(--danger); color: white; border-color: var(--danger); font-size: 12px; padding: 0 10px;">Vider l'historique</button>
+      </div>
+      
+      <div class="table-responsive" style="flex: 1; overflow-y: auto;">
+        <table class="dashboard-table" style="font-size: 13px;">
+          <thead>
+            <tr>
+              <th>Date & Heure</th>
+              <th>Article</th>
+              <th>Type</th>
+              <th class="text-right">Mouvement</th>
+              <th class="text-right">Stock Avant</th>
+              <th class="text-right">Stock Après</th>
+              <th>Utilisateur</th>
+            </tr>
+          </thead>
+          <tbody id="stockMovementsTableBody">
+            <!-- Dynamic entries -->
+          </tbody>
+        </table>
+      </div>
+      
+      <div class="dialog-actions" style="margin-top: auto;">
+        <button value="close" class="primary" type="submit">Fermer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="contactDialog" style="width: 90%; max-width: 400px;">
+    <form method="dialog" class="dialog-form" style="text-align: center;">
+      <h2 style="margin-top: 0;">📞 Contact & Support</h2>
+      <div style="background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; text-align: left; margin: 15px 0; font-size: 14px; line-height: 1.6; display: grid; gap: 8px;">
+        <div><strong>Revendeur :</strong> SDBO</div>
+        <div><strong>Email :</strong> sdbocontact@gmail.com</div>
+        <div><strong>Site web :</strong> <a href="http://www.sdbo.ma" target="_blank" style="color: var(--primary);">www.sdbo.ma</a></div>
+        <div><strong>Téléphone :</strong> 0661605369</div>
+      </div>
+      <div class="dialog-actions" style="justify-content: center;">
+        <button value="close" class="primary" type="submit">Fermer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="lib/chart.js"></script>
+  <script src="lib/xlsx.full.min.js"></script>
+  <script src="lib/html2pdf.bundle.min.js"></script>
+  <script src="lib/jszip.min.js"></script>
+  <script src="app.js?v=img1"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+node_modules/
+build/
+dist/
+__pycache__/
+python38/
+python38_x86/
+*.exe
+*.spec
+.smart_caisse_storage/
+.gradle/
+android/app/build/
+android/app/src/main/assets/public/
